@@ -197,7 +197,6 @@ func (bus *JavBus) SearchMovie(keyword string) (results []*model.MovieSearchResu
 		}
 	}
 
-
 	var mu sync.Mutex
 	c.OnXML(`//a[@class="movie-box"]`, func(e *colly.XMLElement) {
 		mu.Lock()
