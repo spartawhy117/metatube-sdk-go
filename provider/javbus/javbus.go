@@ -63,17 +63,12 @@ func New() *JavBus {
 	}
 }
 
-// labelNumberRe matches a number without the dash between the label and
-// the number, e.g. ssis277.
-var labelNumberRe = regexp.MustCompile(`(?i)^([a-z]{2,})(\d+)$`)
-
 // regularMovieIDRe matches the numbered JavBus detail pages that can be
 // fetched directly without relying on the less stable search index.
 var regularMovieIDRe = regexp.MustCompile(`(?i)^[a-z]{2,}-\d+$`)
 
 func (bus *JavBus) NormalizeMovieID(id string) string {
-	// JavBus page URLs always contain the dashed number form.
-	return strings.ToUpper(labelNumberRe.ReplaceAllString(id, "${1}-${2}"))
+	return strings.ToUpper(id)
 }
 
 func (bus *JavBus) GetMovieInfoByID(id string) (info *model.MovieInfo, err error) {
@@ -184,10 +179,15 @@ func (bus *JavBus) NormalizeMovieKeyword(keyword string) string {
 		}
 		return strings.ToUpper(keyword)
 	}
-	return bus.NormalizeMovieID(keyword)
+	// JavBus page URLs always contain the dashed number form.
+	return strings.ToUpper(regexp.
+		MustCompile(`(?i)^([a-z]{2,})(\d+)$`).
+		ReplaceAllString(keyword, "${1}-${2}"))
 }
 
 func (bus *JavBus) SearchMovie(keyword string) (results []*model.MovieSearchResult, err error) {
+	c := bus.ClonedCollector()
+	c.Async = true /* ASYNC */
 	// A normalized commercial movie ID has a deterministic detail-page URL.
 	// Prefer it before the search index, which can intermittently omit valid
 	// results even though the detail page remains available.
@@ -197,8 +197,6 @@ func (bus *JavBus) SearchMovie(keyword string) (results []*model.MovieSearchResu
 		}
 	}
 
-	c := bus.ClonedCollector()
-	c.Async = true /* ASYNC */
 
 	var mu sync.Mutex
 	c.OnXML(`//a[@class="movie-box"]`, func(e *colly.XMLElement) {
@@ -236,8 +234,8 @@ func (bus *JavBus) SearchMovie(keyword string) (results []*model.MovieSearchResu
 	c.Wait()
 
 	// JavBus search sometimes omits movies whose detail pages are still
-	// accessible by number. Fall back to the detail page directly, but
-	// only for keywords that JavBus may possibly have.
+	// accessible by number. Fallback to the detail page directly, but
+	// only for keywords that JavBus may have.
 	if len(results) == 0 {
 		if id := bus.NormalizeMovieKeyword(keyword); id != "" {
 			if info, infoErr := bus.GetMovieInfoByID(id); infoErr == nil && info.IsValid() {
